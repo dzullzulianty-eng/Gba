@@ -1,0 +1,36 @@
+
+name: Build MiniCraft 3D GBA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build GBA ROM
+        run: make clean all
+
+      - name: Verify ROM
+        shell: bash
+        run: |
+          test -s minicraft3d_stage3.gba
+          test "$(stat -c%s minicraft3d_stage3.gba)" -ge 192
+          file minicraft3d_stage3.gba || true
+
+      - name: Upload playable ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniCraft_3D_GBA_Stage3_ROM
+          path: minicraft3d_stage3.gba
+          if-no-files-found: error
+          retention-days: 30
