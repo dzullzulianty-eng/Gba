@@ -9,82 +9,89 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: devkitpro/devkitarm:latest
+      image: devkitpro/devkitarm:20260610
 
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Find and prepare GBA source
-        id: prepare
+      - name: Locate MiniCraft project
+        id: locate
         shell: bash
         run: |
           set -euo pipefail
-          echo "Repository files:"
-          find . -maxdepth 5 -type f -print | sort | head -200
+          echo "Repository top-level files:"
+          ls -la
 
-          # Prefer a Makefile in repository root; otherwise locate one in a project folder.
-          if [[ -f "Makefile" ]]; then
-            PROJECT_DIR="."
-          else
-            PROJECT_DIR="$(find . -type f -name Makefile -not -path './.git/*' -print | head -n 1 | xargs -r dirname)"
-          fi
+          MAIN_FILE="$(find . -type f -path '*/source/main.c' -not -path '*/previous_stage*/*' -not -path '*/.git/*' -print | head -n 1 || true)"
 
-          if [[ -z "${PROJECT_DIR:-}" || ! -f "$PROJECT_DIR/Makefile" ]]; then
-            echo "ERROR: Makefile tidak ditemukan. Upload Makefile ke root repository atau folder proyek." >&2
+          if [[ -z "$MAIN_FILE" ]]; then
+            echo "ERROR: source/main.c tidak ditemukan." >&2
+            echo "Pastikan folder source berisi main.c dan Makefile berada di folder proyek." >&2
             exit 1
           fi
 
-          # Find the Stage 3 main.c. It may be in source/main.c, at repo root,
-          # or inside an extracted MiniCraft_3D_GBA_Stage3 folder.
-          if [[ -f "$PROJECT_DIR/source/main.c" ]]; then
-            MAIN_C="$PROJECT_DIR/source/main.c"
-          elif [[ -f "$PROJECT_DIR/main.c" ]]; then
-            MAIN_C="$PROJECT_DIR/main.c"
-          else
-            MAIN_C="$(find "$PROJECT_DIR" -type f -name main.c \
-              -not -path '*/.git/*' \
-              -not -path '*/previous_stage*/*' \
-              -print | head -n 1 || true)"
-          fi
+          PROJECT_DIR="$(dirname "$(dirname "$MAIN_FILE")")"
+          if [[ "$PROJECT_DIR" == "." ]]; then PROJECT_DIR="."; fi
 
-          if [[ -z "$MAIN_C" || ! -f "$MAIN_C" ]]; then
-            echo "ERROR: File main.c belum ada di repository." >&2
-            echo "Upload file main.c yang disertakan bersama paket perbaikan ke root repository." >&2
-            echo "Workflow akan menyalinnya otomatis ke source/main.c." >&2
+          if [[ ! -f "$PROJECT_DIR/Makefile" ]]; then
+            echo "ERROR: Makefile tidak ditemukan pada $PROJECT_DIR" >&2
             exit 1
           fi
 
-          mkdir -p "$PROJECT_DIR/source"
-          if [[ "$MAIN_C" != "$PROJECT_DIR/source/main.c" ]]; then
-            cp "$MAIN_C" "$PROJECT_DIR/source/main.c"
-          fi
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Project directory: $PROJECT_DIR"
+          echo "Source file: $MAIN_FILE"
 
-          echo "project_dir=${PROJECT_DIR#./}" >> "$GITHUB_OUTPUT"
-          echo "Prepared source: $PROJECT_DIR/source/main.c"
+      - name: Verify devkitARM toolchain
+        shell: bash
+        env:
+          DEVKITPRO: /opt/devkitpro
+          DEVKITARM: /opt/devkitpro/devkitARM
+        run: |
+          set -euo pipefail
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
+          echo "DEVKITPRO=$DEVKITPRO"
+          echo "DEVKITARM=$DEVKITARM"
+          echo "Compiler: $(command -v arm-none-eabi-gcc || true)"
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
+          test -x "$DEVKITARM/bin/arm-none-eabi-objcopy"
+          test -x "$DEVKITPRO/tools/bin/gbafix"
+          test -f "$DEVKITARM/arm-none-eabi/lib/gba.specs"
+          test -f "$DEVKITPRO/libgba/include/gba.h"
+          "$DEVKITARM/bin/arm-none-eabi-gcc" --version | head -n 1
 
       - name: Build GBA ROM
-        working-directory: ${{ steps.prepare.outputs.project_dir }}
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
+        env:
+          DEVKITPRO: /opt/devkitpro
+          DEVKITARM: /opt/devkitpro/devkitARM
         run: |
           set -euo pipefail
-          test -f source/main.c
+          export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
           make clean
-          make all
+          make V=1 all
 
-      - name: Verify ROM
-        working-directory: ${{ steps.prepare.outputs.project_dir }}
+      - name: Verify ROM output
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          test -s minicraft3d_stage3.gba
-          echo "ROM size: $(stat -c%s minicraft3d_stage3.gba) bytes"
-          file minicraft3d_stage3.gba || true
+          ROM="minicraft3d_stage3.gba"
+          test -s "$ROM"
+          SIZE="$(stat -c%s "$ROM")"
+          echo "ROM created: $ROM ($SIZE bytes)"
+          if (( SIZE < 192 || SIZE > 33554432 )); then
+            echo "ERROR: ukuran ROM di luar rentang GBA yang diharapkan." >&2
+            exit 1
+          fi
+          file "$ROM" || true
 
-      - name: Upload ROM artifact
+      - name: Upload GBA ROM
         uses: actions/upload-artifact@v4
         with:
           name: MiniCraft_3D_GBA_Stage3_ROM
-          path: ${{ steps.prepare.outputs.project_dir }}/minicraft3d_stage3.gba
+          path: ${{ steps.locate.outputs.project_dir }}/minicraft3d_stage3.gba
           if-no-files-found: error
           retention-days: 30
