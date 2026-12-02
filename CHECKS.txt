@@ -1,0 +1,21 @@
+MiniCraft 3D GBA - Stage 3 verification
+
+PASS: Stage 2 project copied and source preserved in previous_stage2/.
+PASS: Stage 1 snapshot retained from Stage 2 archive.
+PASS: Added center-screen voxel target raycast (maximum range approximately 6 blocks).
+PASS: Added target mining and adjacent-cell block placement functions.
+PASS: Added hotbar selection for grass, dirt, stone, wood, leaves.
+PASS: Added pitch aiming with L + D-Pad up/down; existing movement and jump retained.
+PASS: Host GCC syntax check with stub GBA header (-Wall -Wextra -Werror -fsyntax-only).
+PASS: Host unit test of target -> mine -> place behavior.
+PASS: ZIP integrity test.
+NOT RUN: devkitARM compile/link (target toolchain not available in the creation environment).
+NOT RUN: gbafix ROM header finalization.
+NOT RUN: mGBA or physical GBA runtime/performance test.
+
+Repeat host checks from the project root:
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -fsyntax-only -Itests/include source/main.c
+  gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Itests/include tests/target_interaction_test.c -lm -o /tmp/minicraft_stage3_test
+  /tmp/minicraft_stage3_test
+
+Important: This package contains source code and build files, not a compiled .gba ROM.

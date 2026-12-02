@@ -1,0 +1,12 @@
+BUILD ROM DARI ANDROID
+
+1. Ekstrak MiniCraft_3D_GBA_Stage3.zip.
+2. Buat repository GitHub baru.
+3. Upload semua isi folder proyek, termasuk .github/workflows/build-gba.yml.
+4. Buka Actions > Build MiniCraft 3D GBA > Run workflow.
+5. Tunggu sampai status hijau (success).
+6. Download artifact MiniCraft_3D_GBA_Stage3_ROM.
+7. Ekstrak artifact dan ambil minicraft3d_stage3.gba.
+8. Jalankan file .gba di John GBA Lite.
+
+ZIP proyek bukan ROM. Hanya file .gba hasil build yang dapat dibuka sebagai game.

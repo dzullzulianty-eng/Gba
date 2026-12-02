@@ -1,0 +1,12 @@
+MiniCraft 3D GBA - Tahap 3
+D-Pad Atas/Bawah : Maju / mundur
+D-Pad Kiri/Kanan : Putar kamera
+L + Atas/Bawah   : Lihat ke atas / bawah
+L (tanpa vertikal): Geser kiri
+R                 : Geser kanan
+B + arah          : Sprint
+A                 : Lompat
+Select            : Pilih material berikutnya
+Select + L        : Hancurkan blok target
+Select + R        : Pasang blok pada sel kosong di sisi target
+Start             : Reset posisi dan kamera
