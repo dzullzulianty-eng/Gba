@@ -1,7 +1,3 @@
- * MiniCraft 3D GBA - Tahap 3
- * Ray-casting voxel 3D DDA dengan fixed-point Q8/Q14 agar lebih sesuai
- * dengan CPU ARM7TDMI GBA yang tidak memiliki FPU.
- */
 #include <gba.h>
 #include <stdint.h>
 #include <stdbool.h>
