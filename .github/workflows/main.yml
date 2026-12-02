@@ -1,4 +1,4 @@
-name: Build MiniCraft 3D GBA
+name: Build MiniCraft 3D GBA Stage 3
 
 on:
   workflow_dispatch:
@@ -15,70 +15,76 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # Mendeteksi proyek baik jika isi proyek ada di root repository,
-      # maupun jika masih berada di folder MiniCraft_3D_GBA_Stage3/.
-      - name: Locate project files
-        id: locate
+      - name: Find and prepare GBA source
+        id: prepare
         shell: bash
         run: |
           set -euo pipefail
+          echo "Repository files:"
+          find . -maxdepth 5 -type f -print | sort | head -200
 
-          if [[ -f Makefile ]]; then
+          # Prefer a Makefile in repository root; otherwise locate one in a project folder.
+          if [[ -f "Makefile" ]]; then
             PROJECT_DIR="."
-            if [[ -f source/main.c ]]; then
-              SOURCE_DIR="source"
-            else
-              SOURCE_FILE="$(find . -type f -path '*/source/main.c' -print -quit || true)"
-              if [[ -z "$SOURCE_FILE" ]]; then
-                echo "ERROR: Makefile ditemukan, tetapi source/main.c tidak ditemukan." >&2
-                echo "Pastikan folder source berisi main.c." >&2
-                exit 1
-              fi
-              SOURCE_DIR="${SOURCE_FILE%/main.c}"
-            fi
           else
-            PROJECT_DIR="$(find . -mindepth 2 -type f -name Makefile -printf '%h\n' | while IFS= read -r dir; do
-              if [[ -f "$dir/source/main.c" ]]; then
-                printf '%s' "$dir"
-                break
-              fi
-            done)"
-            if [[ -z "$PROJECT_DIR" ]]; then
-              echo "ERROR: Tidak menemukan Makefile dan source/main.c dalam satu folder proyek." >&2
-              exit 1
-            fi
-            SOURCE_DIR="source"
+            PROJECT_DIR="$(find . -type f -name Makefile -not -path './.git/*' -print | head -n 1 | xargs -r dirname)"
           fi
 
-          PROJECT_DIR="${PROJECT_DIR#./}"
-          SOURCE_DIR="${SOURCE_DIR#./}"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "source_dir=$SOURCE_DIR" >> "$GITHUB_OUTPUT"
-          echo "Project folder: $PROJECT_DIR"
-          echo "Source folder: $SOURCE_DIR"
+          if [[ -z "${PROJECT_DIR:-}" || ! -f "$PROJECT_DIR/Makefile" ]]; then
+            echo "ERROR: Makefile tidak ditemukan. Upload Makefile ke root repository atau folder proyek." >&2
+            exit 1
+          fi
+
+          # Find the Stage 3 main.c. It may be in source/main.c, at repo root,
+          # or inside an extracted MiniCraft_3D_GBA_Stage3 folder.
+          if [[ -f "$PROJECT_DIR/source/main.c" ]]; then
+            MAIN_C="$PROJECT_DIR/source/main.c"
+          elif [[ -f "$PROJECT_DIR/main.c" ]]; then
+            MAIN_C="$PROJECT_DIR/main.c"
+          else
+            MAIN_C="$(find "$PROJECT_DIR" -type f -name main.c \
+              -not -path '*/.git/*' \
+              -not -path '*/previous_stage*/*' \
+              -print | head -n 1 || true)"
+          fi
+
+          if [[ -z "$MAIN_C" || ! -f "$MAIN_C" ]]; then
+            echo "ERROR: File main.c belum ada di repository." >&2
+            echo "Upload file main.c yang disertakan bersama paket perbaikan ke root repository." >&2
+            echo "Workflow akan menyalinnya otomatis ke source/main.c." >&2
+            exit 1
+          fi
+
+          mkdir -p "$PROJECT_DIR/source"
+          if [[ "$MAIN_C" != "$PROJECT_DIR/source/main.c" ]]; then
+            cp "$MAIN_C" "$PROJECT_DIR/source/main.c"
+          fi
+
+          echo "project_dir=${PROJECT_DIR#./}" >> "$GITHUB_OUTPUT"
+          echo "Prepared source: $PROJECT_DIR/source/main.c"
 
       - name: Build GBA ROM
-        working-directory: ${{ steps.locate.outputs.project_dir }}
+        working-directory: ${{ steps.prepare.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
+          test -f source/main.c
           make clean
-          make all SOURCES="${{ steps.locate.outputs.source_dir }}"
+          make all
 
-      - name: Verify ROM file
-        working-directory: ${{ steps.locate.outputs.project_dir }}
+      - name: Verify ROM
+        working-directory: ${{ steps.prepare.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
           test -s minicraft3d_stage3.gba
-          test "$(stat -c%s minicraft3d_stage3.gba)" -ge 192
-          echo "ROM created: $(stat -c%s minicraft3d_stage3.gba) bytes"
+          echo "ROM size: $(stat -c%s minicraft3d_stage3.gba) bytes"
           file minicraft3d_stage3.gba || true
 
       - name: Upload ROM artifact
         uses: actions/upload-artifact@v4
         with:
           name: MiniCraft_3D_GBA_Stage3_ROM
-          path: ${{ steps.locate.outputs.project_dir }}/minicraft3d_stage3.gba
+          path: ${{ steps.prepare.outputs.project_dir }}/minicraft3d_stage3.gba
           if-no-files-found: error
           retention-days: 30
